@@ -29,7 +29,7 @@
 ## 娘ごとのデザインとキャラ
 
 - 上の子（child1）は薄紫と黒猫、下の子（child2）は薄ピンクとハムスター。色は `docs/style.css` の `.k1` / `.k2`、せりふは `docs/app.js` の `KIDS`
-- 絵は Gemini で作った `docs/chara-1.webp` と `chara-2.webp`。動き（まばたき・首かしげ・呼吸・よろこび）は `docs/chara.js` が1枚の絵から作る。目とコインの位置を数字で持っているので、絵を差しかえたら直す
+- 絵は Gemini で作った `docs/chara-1.webp` と `chara-2.webp`。動き（まばたき・呼吸・よろこび、猫だけ首かしげ）は `docs/chara.js` が1枚の絵から作る。目とコインの位置を数字で持っているので、絵を差しかえたら直す
 
 ## 最初の公開（PC の PowerShell）
 

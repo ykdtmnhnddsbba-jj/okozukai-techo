@@ -8,7 +8,7 @@ const Chara = (() => {
   const pics = { 1: load(1), 2: load(2) };
   const spec = {
     1: { neck: 300, sway: 13, swayTime: 6.5, breath: 5, breathTime: 4.2, blinkEvery: 5200, blinkTime: 420 },
-    2: { neck: 320, sway: 17, swayTime: 2.6, breath: 9, breathTime: 1.7, blinkEvery: 3000, blinkTime: 220 },
+    2: { neck: 320, sway: 0, swayTime: 1, breath: 6, breathTime: 2.8, blinkEvery: 3000, blinkTime: 220 },
   };
   const pose = document.createElement('canvas');
   pose.width = W; pose.height = H;
