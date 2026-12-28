@@ -1,0 +1,338 @@
+'use strict';
+const API = window.OKOZUKAI_API;
+const KEY = 'okozukai.token';
+const CATS = {
+  out: ['おやつ', '文ぼう具', '本', 'しゅみ', '友だちと', 'その他'],
+  in: ['お小遣い', 'お年玉', 'おてつだい', 'プレゼント', 'その他'],
+};
+const app = document.getElementById('app');
+const $ = (s, root = app) => root.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const yen = (n) => (n < 0 ? '−' : '') + Math.abs(n).toLocaleString('ja-JP');
+const signed = (e) => (e.kind === 'in' ? '＋' : '−') + e.amount.toLocaleString('ja-JP');
+const monthName = (m) => `${m.slice(0, 4)}年${+m.slice(5)}月`;
+const moveMonth = (m, d) => {
+  const n = +m.slice(0, 4) * 12 + +m.slice(5) - 1 + d;
+  return `${String(Math.floor(n / 12)).padStart(4, '0')}-${String(n % 12 + 1).padStart(2, '0')}`;
+};
+
+// ---- リンクの合言葉。URLに残すので、ホーム画面に追加してもそのまま開ける ----
+const store = {
+  get() { try { return localStorage.getItem(KEY); } catch { return null; } },
+  set(v) { try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch { /* 保存できない端末ではURLだけを使う */ } },
+};
+const hashToken = () => (location.hash.match(/^#t=([\w-]+)$/) || [])[1];
+let token = hashToken() || store.get();
+if (token) {
+  store.set(token);
+  if (!hashToken()) history.replaceState(null, '', location.pathname + '#t=' + token);
+}
+addEventListener('hashchange', () => { if (hashToken() && hashToken() !== token) location.reload(); });
+
+class ApiError extends Error {
+  constructor(message, status) { super(message); this.status = status; }
+}
+async function api(method, path, data) {
+  let r;
+  try {
+    r = await fetch(API + '/api/' + path, {
+      method, signal: AbortSignal.timeout(15000),
+      headers: { Authorization: 'Bearer ' + token, ...(data && { 'Content-Type': 'application/json' }) },
+      body: data && JSON.stringify(data),
+    });
+  } catch { throw new ApiError('つながらなかったよ。電波をたしかめて、もう一度ためしてね', 0); }
+  const b = await r.json().catch(() => ({}));
+  if (!r.ok) throw new ApiError(b.error || 'うまくいかなかったよ。もう一度ためしてね', r.status);
+  return b;
+}
+
+let toastTimer;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.textContent = ''; }, 4000);
+}
+function ask(msg, yes) {
+  const d = document.getElementById('ask');
+  $('p', d).textContent = msg;
+  $('.main', d).textContent = yes;
+  d.returnValue = 'no';
+  d.showModal();
+  return new Promise((done) => {
+    d.querySelectorAll('button').forEach((b) => { b.onclick = () => d.close(b.value); });
+    d.onclose = () => done(d.returnValue === 'yes');
+  });
+}
+// 二度押しを防ぎながら実行し、失敗したらボタンを戻す
+async function busy(btn, fn) {
+  if (btn.disabled) return;
+  btn.disabled = true;
+  try { await fn(); } catch (e) { fail(e); } finally { btn.disabled = false; }
+}
+function fail(e) {
+  if (e.status === 401) return stop();
+  if (!(e instanceof ApiError)) console.error(e);
+  const place = $('.err');
+  const msg = e instanceof ApiError ? e.message : 'うまくいかなかったよ。もう一度ためしてね';
+  if (place) { toast(''); place.textContent = msg; place.hidden = false; } else toast(msg);
+}
+
+const purse = (blue, w) => {
+  const [c, d] = blue ? ['#6fa8ff', '#4a86e0'] : ['#ff8f6b', '#e8714b'];
+  return `<svg aria-hidden="true" width="${w}" viewBox="0 0 120 110"><path d="M24 40C4 58 2 104 30 106H90C118 104 116 58 96 40Z" fill="${c}"/><path d="M78 40C100 58 104 92 84 106H90C118 104 116 58 96 40Z" fill="${d}"/><path d="M20 42C20 14 100 14 100 42M18 42H102" fill="none" stroke="#1f2540" stroke-width="7" stroke-linecap="round"/><g fill="#fff" stroke="#1f2540" stroke-width="5"><circle cx="53" cy="16" r="8"/><circle cx="68" cy="16" r="8"/></g></svg>`;
+};
+const big = (n) => `<span class="big${Math.abs(n) >= 100000 ? ' long' : ''}">${yen(n)}<small>円</small></span>`;
+const arrow = (d) => `<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="${d < 0 ? 'M15 5L8 12L15 19' : 'M9 5L16 12L9 19'}"/></svg>`;
+
+// ---- 画面の移動（スマホの「戻る」でも前の画面に戻る） ----
+let me;
+let shown = 0;
+const home = () => (me.role === 'parent' ? { view: 'family' } : { view: 'book', id: me.id });
+function go(state, replace) {
+  history[replace ? 'replaceState' : 'pushState'](state, '', location.href);
+  return show(state);
+}
+addEventListener('popstate', (e) => { if (me) show(e.state?.view ? e.state : home()); });
+
+async function show(state) {
+  const turn = ++shown;
+  const draw = { family, book, form, settings }[state.view];
+  try {
+    const done = await draw(state);
+    if (turn !== shown) return; // 読みこみ中に別の画面へ移った
+    document.body.className = state.view === 'family' ? 'parent-home' : '';
+    app.innerHTML = done.html;
+    scrollTo(0, 0);
+    done.wire?.();
+  } catch (e) {
+    if (turn !== shown) return;
+    if (e.status === 401) return stop();
+    if (!(e instanceof ApiError)) console.error(e);
+    app.innerHTML = `<div class="stop"><h1>開けなかったよ</h1><p>${esc(e instanceof ApiError ? e.message : 'もう一度ためしてね')}</p><button class="main">もう一度</button></div>`;
+    $('button').onclick = () => show(state);
+  }
+}
+function stop() {
+  shown++;
+  store.set(null);
+  document.body.className = '';
+  app.innerHTML = '<div class="stop"><h1>このリンクでは開けないよ</h1><p>親からもらった、いちばん新しいリンクで開いてね。ホーム画面のアイコンから開いたときは、アイコンも作り直してね。</p></div>';
+}
+
+// ---- 親のホーム ----
+async function family() {
+  me = await api('GET', 'me');
+  const month = me.today.slice(0, 7);
+  const m = +month.slice(5);
+  const card = (k, i) => `<section class="card">
+    <button class="open" data-book="${esc(k.id)}"><div class="purse-row"><div>${esc(k.name)} ›${big(k.balance)}</div>${purse(i % 2, 88)}</div></button>
+    <div class="mini"><span>もらった <b class="in">${yen(k.income)}円</b></span><span>つかった <b class="out">${yen(k.spent)}円</b></span></div>
+    ${k.allowanceGiven ? `<div class="done">${m}月分 ${yen(k.allowanceGiven)}円は渡した</div>`
+    : k.allowance ? `<button class="main" data-give="${esc(k.id)}">${m}月分 ${yen(k.allowance)}円を渡した</button>`
+      : '<button class="line" data-settings>毎月の額を決める</button>'}</section>`;
+  return {
+    html: `<header><h1>2人のお小遣い</h1>${monthName(month)}</header>
+      <div class="body">${me.children.map(card).join('')}</div>
+      <div class="foot"><div class="pair"><button class="line" data-settings>毎月の額・リンク</button><button class="line" id="csv">CSVで保存</button></div></div>`,
+    wire() {
+      app.querySelectorAll('[data-book]').forEach((b) => { b.onclick = () => go({ view: 'book', id: b.dataset.book }); });
+      app.querySelectorAll('[data-settings]').forEach((b) => { b.onclick = () => go({ view: 'settings' }); });
+      app.querySelectorAll('[data-give]').forEach((b) => {
+        b.onclick = () => busy(b, async () => {
+          const r = await api('POST', `members/${b.dataset.give}/allowance`);
+          toast(r.added ? '記録したよ' : '今月分はもう入っているよ');
+          await show({ view: 'family' });
+        });
+      });
+      $('#csv').onclick = (ev) => busy(ev.currentTarget, saveCsv);
+    },
+  };
+}
+
+async function saveCsv() {
+  const { children } = await api('GET', 'export');
+  // 表計算ソフトが式として動かさないよう、記号で始まる文字には ' をつける
+  const cell = (v) => `"${String(typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? "'" + v : v).replace(/"/g, '""')}"`;
+  const rows = [['名前', '日付', '種類', '金額', '何に', 'メモ', '入れた人', '残高']];
+  for (const k of children) {
+    let left = k.openingBalance;
+    rows.push([k.name, '', '始めるときの残高', '', '', '', '', left]);
+    for (const e of k.entries) {
+      left += e.kind === 'in' ? e.amount : -e.amount;
+      rows.push([k.name, e.date, e.kind === 'in' ? 'もらった' : 'つかった', e.amount, e.category, e.memo, e.byParent ? '親' : '本人', left]);
+    }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' }));
+  a.download = `okozukai-${me.today}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+// ---- 1人分のお財布 ----
+async function book(state) {
+  const month = state.month || me.today.slice(0, 7);
+  const b = await api('GET', `book/${encodeURIComponent(state.id)}?month=${month}`);
+  me.today = b.today; // 日付が変わっても開きっぱなしで使えるように
+  const parent = me.role === 'parent';
+  const row = (e, tag) => `<li><${tag} class="row" ${tag === 'button' ? `data-id="${esc(e.id)}"` : ''}><time datetime="${e.date}">${+e.date.slice(8)}日</time><span>${esc(e.category)}<small>${[esc(e.memo), e.byParent ? '親が入れた' : ''].filter(Boolean).join('・')}</small></span><b class="${e.kind}">${signed(e)}</b></${tag}></li>`;
+  return {
+    html: `<header>${parent ? '<button class="text" id="back">‹ 2人の画面へ</button>' : ''}
+        <div class="purse-row"><div><b>${esc(b.name)}のおさいふ</b><div>いま あるお金</div><h1 aria-label="${yen(b.balance)}円">${big(b.balance)}</h1></div>${purse(b.id === 'child2', 104)}</div></header>
+      <div class="body"><div class="months"><button id="prev" aria-label="前の月">${arrow(-1)}</button><span>${monthName(month)}</span><button id="next" aria-label="次の月" ${month >= me.today.slice(0, 7) ? 'disabled' : ''}>${arrow(1)}</button></div>
+        <div class="sums"><div>もらった<b class="in">${yen(b.income)}円</b></div><div>つかった<b class="out">${yen(b.spent)}円</b></div></div>
+        <p class="note">月の始め ${yen(b.start)}円 → 月の終わり ${yen(b.start + b.income - b.spent)}円</p>
+        ${b.entries.length ? `<ul class="list">${b.entries.map((e) => row(e, e.editable ? 'button' : 'div')).join('')}</ul>` : '<p class="note">この月の記録は、まだないよ。</p>'}
+        ${b.deleted?.length ? `<details><summary>消した記録 ${b.deleted.length}件（押すと戻せる）</summary><ul class="list">${b.deleted.map((e) => row(e, 'button')).join('')}</ul></details>` : ''}
+      </div><div class="foot"><button class="main" id="add">記録する</button></div>`,
+    wire() {
+      const move = (d) => go({ ...state, month: moveMonth(month, d) }, true);
+      $('#prev').onclick = () => move(-1);
+      $('#next').onclick = () => move(1);
+      if (parent) $('#back').onclick = () => go({ view: 'family' });
+      $('#add').onclick = () => go({ view: 'form', id: b.id, month });
+      app.querySelectorAll('.body > .list [data-id]').forEach((r) => {
+        r.onclick = () => go({ view: 'form', id: b.id, month, entry: b.entries.find((e) => e.id === r.dataset.id) });
+      });
+      app.querySelectorAll('details [data-id]').forEach((r) => {
+        r.onclick = () => busy(r, async () => {
+          if (!await ask('この記録を元に戻す？', '戻す')) return;
+          await api('POST', `entries/${r.dataset.id}/restore`);
+          await show(state);
+        });
+      });
+    },
+  };
+}
+
+// ---- 記録する・直す ----
+async function form(state) {
+  const old = state.entry;
+  const b = await api('GET', `book/${encodeURIComponent(state.id)}`);
+  me.today = b.today;
+  const base = b.balance - (old ? (old.kind === 'in' ? old.amount : -old.amount) : 0);
+  const id = old?.id || crypto.randomUUID(); // 送り直しても同じ記録になるよう、番号は画面を開いたときに決める
+  return {
+    html: `<header class="bar"><h1>${old ? '記録を直す' : '記録する'}</h1><button class="text" id="cancel">やめる</button></header>
+      <form novalidate><div class="body">
+        ${me.role === 'parent' ? `<p class="note">${esc(b.name)}の記録</p>` : ''}
+        <div class="kind" role="radiogroup" aria-label="もらった・つかった"><label><input type="radio" name="kind" value="in">もらった</label><label><input type="radio" name="kind" value="out">つかった</label></div>
+        <div><label for="amount">いくら？</label><div class="yen"><input id="amount" inputmode="numeric" autocomplete="off" maxlength="9" placeholder="0" value="${old ? old.amount : ''}">円</div></div>
+        <fieldset><legend>何に？</legend><div class="chips"></div></fieldset>
+        <div><label for="date">いつ？</label><input class="field" id="date" type="date" max="${me.today}" value="${old ? old.date : me.today}"></div>
+        <div><label for="memo">メモ（なくてもOK）</label><input class="field" id="memo" maxlength="100" autocomplete="off" value="${esc(old ? old.memo : '')}"></div>
+        <div class="left"><span>記録すると、のこりは</span><b></b></div>
+        ${old ? '<button type="button" class="line" id="del">この記録を消す</button>' : ''}
+      </div><div class="foot"><p class="err" role="alert" hidden></p><button class="main" id="save">${old ? 'これで直す' : 'これで記録する'}</button></div></form>`,
+    wire() {
+      const f = $('form');
+      const kind = () => f.elements.kind.value;
+      // 全角の数字や「,」「円」が入っても読めるようにする
+      const amount = () => {
+        const s = $('#amount').value.normalize('NFKC').replace(/[,\s円¥]/g, '');
+        return /^\d+$/.test(s) ? +s : NaN;
+      };
+      const after = () => base + (kind() === 'in' ? 1 : -1) * (amount() || 0);
+      const update = () => {
+        $('.left b').textContent = yen(after()) + '円';
+        $('.left').classList.toggle('minus', after() < 0);
+      };
+      const chips = () => {
+        const cats = [...CATS[kind()]];
+        if (old && old.kind === kind() && !cats.includes(old.category)) cats.push(old.category);
+        $('legend').textContent = kind() === 'in' ? '何で？' : '何に？';
+        $('.chips').innerHTML = cats.map((c) => `<label><input type="radio" name="category" value="${esc(c)}" ${old?.kind === kind() && old.category === c ? 'checked' : ''}>${esc(c)}</label>`).join('');
+      };
+      f.elements.kind.value = old ? old.kind : 'out';
+      chips();
+      update();
+      f.oninput = (ev) => {
+        if (ev.target.name === 'kind') chips();
+        $('.err').hidden = true;
+        update();
+      };
+      $('#cancel').onclick = () => history.back();
+      f.onsubmit = (ev) => {
+        ev.preventDefault();
+        busy($('#save'), async () => {
+          if (!(amount() > 0)) throw new ApiError('いくらか、数字で入れてね');
+          if (amount() > 1000000) throw new ApiError('金額は1,000,000円までにしてね');
+          const category = f.elements.category.value;
+          if (!category) throw new ApiError(`「${$('legend').textContent}」を選んでね`);
+          const data = { id, member: state.id, date: $('#date').value, kind: kind(), amount: amount(), category, memo: $('#memo').value };
+          if (kind() === 'out' && after() < 0 && !await ask(`残高がマイナス（${yen(after())}円）になるよ。\nこのまま記録する？`, '記録する')) return;
+          await api(old ? 'PUT' : 'POST', old ? 'entries/' + id : 'entries', data);
+          toast(old ? '直したよ' : '記録したよ');
+          history.back();
+        });
+      };
+      if (old) {
+        $('#del').onclick = (ev) => busy(ev.currentTarget, async () => {
+          if (!await ask(`${old.category} ${signed(old)}円を消す？`, '消す')) return;
+          await api('DELETE', 'entries/' + id);
+          toast('消したよ');
+          history.back();
+        });
+      } else $('#amount').focus();
+    },
+  };
+}
+
+// ---- 親の設定 ----
+async function settings() {
+  me = await api('GET', 'me');
+  return {
+    html: `<header class="bar"><h1>毎月の額・リンク</h1><button class="text" id="cancel">もどる</button></header><div class="body">
+      ${me.children.map((k) => `<form class="k" data-id="${esc(k.id)}" novalidate><section class="setting"><h2>${esc(k.name)}</h2>
+        <div><label for="n-${esc(k.id)}">名前</label><input class="field" id="n-${esc(k.id)}" name="name" maxlength="20" autocomplete="off" value="${esc(k.name)}"></div>
+        <div><label for="a-${esc(k.id)}">毎月のお小遣い（円）</label><input class="field" id="a-${esc(k.id)}" name="allowance" inputmode="numeric" autocomplete="off" value="${k.allowance}"></div>
+        <div><label for="o-${esc(k.id)}">始めるときの残高（円）</label><input class="field" id="o-${esc(k.id)}" name="opening" inputmode="numeric" autocomplete="off" value="${k.openingBalance}"></div>
+        <button class="main">保存する</button>
+        <button type="button" class="line" data-link>リンクを作り直す</button><div class="new" hidden></div></section></form>`).join('')}
+      <p class="note">リンクをなくしたときや、ほかの人に知られたときは作り直してね。前のリンクは使えなくなるよ。</p></div>`,
+    wire() {
+      $('#cancel').onclick = () => history.back();
+      app.querySelectorAll('.k').forEach((f) => {
+        const num = (n) => {
+          const s = f.elements[n].value.normalize('NFKC').replace(/[,\s円¥]/g, '');
+          if (!/^\d{1,7}$/.test(s) || +s > 1000000) throw new ApiError('金額は0〜1,000,000の数字で入れてね');
+          return +s;
+        };
+        f.onsubmit = (ev) => {
+          ev.preventDefault();
+          busy(f.querySelector('.main'), async () => {
+            await api('PUT', 'members/' + f.dataset.id, { name: f.elements.name.value, allowance: num('allowance'), openingBalance: num('opening') });
+            f.querySelector('h2').textContent = f.elements.name.value.trim();
+            toast('保存したよ');
+          });
+        };
+        f.querySelector('[data-link]').onclick = (ev) => busy(ev.currentTarget, async () => {
+          if (!await ask(`${f.querySelector('h2').textContent}のリンクを作り直す？\n今のリンクは使えなくなるよ。`, '作り直す')) return;
+          const r = await api('POST', `members/${f.dataset.id}/link`);
+          const url = `${location.origin}${location.pathname}?openExternalBrowser=1#t=${r.token}`;
+          const box = f.querySelector('.new');
+          box.hidden = false;
+          box.innerHTML = '<p class="note">新しいリンク（今だけ表示。コピーして本人に送ってね）</p><p class="link"></p><button type="button" class="main">コピーする</button>';
+          box.querySelector('.link').textContent = url;
+          box.querySelector('button').onclick = () => navigator.clipboard.writeText(url).then(() => toast('コピーしたよ'), () => toast('上のリンクを長押ししてコピーしてね'));
+        });
+      });
+    },
+  };
+}
+
+// ---- 始まり ----
+async function start() {
+  if (!token) return stop();
+  try {
+    me = await api('GET', 'me');
+  } catch (e) {
+    if (e.status === 401) return stop();
+    app.innerHTML = `<div class="stop"><h1>開けなかったよ</h1><p>${esc(e.message)}</p><button class="main">もう一度</button></div>`;
+    $('button').onclick = start;
+    return;
+  }
+  await go(home(), true);
+}
+start();

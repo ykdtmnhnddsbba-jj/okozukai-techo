@@ -1,0 +1,55 @@
+# お小遣い手帖
+
+毎月のお小遣いの収支と、いまの残高が分かるサイト。
+
+- 画面: `docs/`（GitHub Pages）
+- サーバー: `worker/`（Cloudflare Worker ＋ D1）
+
+**名前・金額・記録・専用リンクは、このリポジトリに入れない。** 記録は D1 に、リンクは PC の `worker/.links.txt` にだけある。
+
+## 見える範囲
+
+1人に1本の専用リンクがあり、サーバーがリンクの合言葉（ハッシュで照合）から人を決める。
+
+| | 見られる | 直せる・消せる |
+|---|---|---|
+| 娘 | 自分の分だけ | 自分が入れた記録だけ |
+| 親 | 2人とも | 全部。消した記録を戻す、名前・毎月の額・始めるときの残高・リンクの作り直しも |
+
+## 記録の形
+
+- `members`: `id`（parent / child1 / child2）、`role`、`name`、`opening_balance`、`allowance`、`token_hash`、`sort`
+- `entries`: `id`、`member_id`、`date`（YYYY-MM-DD）、`kind`（in＝もらった / out＝つかった）、`amount`（円の整数）、`category`、`memo`、`created_by`、`created_at`、`updated_at`、`deleted_at`（消した印）
+
+残高は保存しない。`opening_balance ＋ もらった合計 − つかった合計` で毎回計算する。
+「今月分を渡した」は、その月に「お小遣い」の記録が無いときだけ1件入る。
+
+## 最初の公開（PC の PowerShell）
+
+```powershell
+cd C:\yutaro\App
+git clone https://github.com/ykdtmnhnddsbba-jj/okozukai-techo
+cd okozukai-techo\worker
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
+```
+
+終わると、専用リンク3本が表示され、`worker\.links.txt` にも保存される。
+
+## 更新
+
+- `docs/`: push だけ。JS・CSS を変えたら `index.html` の `?v=` を上げる
+- `worker/`: `cd C:\yutaro\App\okozukai-techo\worker; git pull; npx wrangler deploy`
+
+## 手元で確かめる
+
+```
+cd worker
+npm install
+npm test
+npx wrangler d1 execute okozukai-techo --local --file=schema.sql
+SITE=http://localhost:8080/ node make-links.mjs
+npx wrangler d1 execute okozukai-techo --local --file=.seed.sql
+npx wrangler dev --local
+```
+
+別の画面で `docs/` を `http://localhost:8080/` で開けるようにし、`.links.txt` のリンクを開く。
