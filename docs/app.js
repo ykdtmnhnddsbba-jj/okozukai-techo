@@ -78,10 +78,20 @@ function fail(e) {
   if (place) { toast(''); place.textContent = msg; place.hidden = false; } else toast(msg);
 }
 
-const purse = (blue, w) => {
-  const [c, d] = blue ? ['#6fa8ff', '#4a86e0'] : ['#ff8f6b', '#e8714b'];
-  return `<svg aria-hidden="true" width="${w}" viewBox="0 0 120 110"><path d="M24 40C4 58 2 104 30 106H90C118 104 116 58 96 40Z" fill="${c}"/><path d="M78 40C100 58 104 92 84 106H90C118 104 116 58 96 40Z" fill="${d}"/><path d="M20 42C20 14 100 14 100 42M18 42H102" fill="none" stroke="#1f2540" stroke-width="7" stroke-linecap="round"/><g fill="#fff" stroke="#1f2540" stroke-width="5"><circle cx="53" cy="16" r="8"/><circle cx="68" cy="16" r="8"/></g></svg>`;
+// ---- 娘ごとのデザイン（色は style.css の .k1 / .k2）とキャラ ----
+const KIDS = {
+  child1: { n: 1, color: '#d9cdf0', say: { none: '……まだ、\n何も起きてない', over: '……使いすぎ、\n注意', ok: '……コインは、\n守ってる', saved: '……記録、\n見とどけた' }, tap: ['……なに？', '……さわるな', '……ちょっとだけ\nなら、いい', '……月が、きれい'] },
+  child2: { n: 2, color: '#ffd9e3', say: { none: 'きろく、\nまってるね！', over: 'いっぱい\nつかったね！', ok: 'そのちょうし、\nえらいっ！', saved: 'きろくできたね！\nすごーい！' }, tap: ['えへへっ', 'だいすきっ！', 'おさいふ、\nまもるよ！', 'くすぐったいよ〜'] },
 };
+const chara = (id, cls = '') => `<canvas class="chara ${cls}" data-n="${KIDS[id].n}" width="500" height="660" aria-hidden="true"></canvas>`;
+let cheer = false; // 記録した直後だけ、キャラがよろこぶ
+function dress(id) {
+  const k = KIDS[id];
+  document.body.className = k ? 'kid k' + k.n : '';
+  document.querySelector('meta[name=theme-color]').content = k ? k.color : '#ffd84d';
+  // 娘のリンクをホーム画面に追加したとき、自分のキャラのアイコンになるように
+  if (me?.role === 'child' && k) document.querySelectorAll('link[rel~=icon], link[rel=apple-touch-icon]').forEach((l) => { l.href = `icon-${k.n}.png`; });
+}
 const big = (n) => `<span class="big${Math.abs(n) >= 100000 ? ' long' : ''}">${yen(n)}<small>円</small></span>`;
 const arrow = (d) => `<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="${d < 0 ? 'M15 5L8 12L15 19' : 'M9 5L16 12L9 19'}"/></svg>`;
 
@@ -101,10 +111,12 @@ async function show(state) {
   try {
     const done = await draw(state);
     if (turn !== shown) return; // 読みこみ中に別の画面へ移った
-    document.body.className = state.view === 'family' ? 'parent-home' : '';
+    dress(state.view === 'family' ? null : state.id);
+    if (state.view === 'family') document.body.className = 'parent-home';
     app.innerHTML = done.html;
     scrollTo(0, 0);
     done.wire?.();
+    Chara.start();
   } catch (e) {
     if (turn !== shown) return;
     if (e.status === 401) return stop();
@@ -116,17 +128,18 @@ async function show(state) {
 function stop() {
   shown++;
   store.set(null);
-  document.body.className = '';
+  dress(null);
   app.innerHTML = '<div class="stop"><h1>このリンクでは開けないよ</h1><p>親からもらった、いちばん新しいリンクで開いてね。ホーム画面のアイコンから開いたときは、アイコンも作り直してね。</p></div>';
 }
 
 // ---- 親のホーム ----
 async function family() {
+  cheer = false;
   me = await api('GET', 'me');
   const month = me.today.slice(0, 7);
   const m = +month.slice(5);
-  const card = (k, i) => `<section class="card">
-    <button class="open" data-book="${esc(k.id)}"><div class="purse-row"><div>${esc(k.name)} ›${big(k.balance)}</div>${purse(i % 2, 88)}</div></button>
+  const card = (k) => `<section class="card c${KIDS[k.id].n}">
+    <button class="open" data-book="${esc(k.id)}"><div class="purse-row"><div>${esc(k.name)} ›${big(k.balance)}</div>${chara(k.id, 'small')}</div></button>
     <div class="mini"><span>もらった <b class="in">${yen(k.income)}円</b></span><span>つかった <b class="out">${yen(k.spent)}円</b></span></div>
     ${k.allowanceGiven ? `<div class="done">${m}月分 ${yen(k.allowanceGiven)}円は渡した</div>`
     : k.allowance ? `<button class="main" data-give="${esc(k.id)}">${m}月分 ${yen(k.allowance)}円を渡した</button>`
@@ -181,8 +194,9 @@ async function book(state) {
   const parent = me.role === 'parent';
   const row = (e, tag) => `<li><${tag} class="row" ${tag === 'button' ? `data-id="${esc(e.id)}"` : ''}><time datetime="${e.date}">${+e.date.slice(8)}日</time><span>${esc(e.memo || e.category)}<small>${[e.memo ? esc(e.category) : '', e.byParent ? '親が入れた' : ''].filter(Boolean).join('・')}</small></span><b class="${e.kind}">${signed(e)}</b></${tag}></li>`;
   return {
-    html: `<header>${parent ? '<button class="text" id="back">‹ 2人の画面へ</button>' : ''}
-        <div class="purse-row"><div><b>${esc(b.name)}のおさいふ</b><div>いま あるお金</div><h1 aria-label="${yen(b.balance)}円">${big(b.balance)}</h1></div>${purse(b.id === 'child2', 104)}</div></header>
+    html: `<header class="hero">${parent ? '<button class="text" id="back">‹ 2人の画面へ</button>' : ''}
+        <div class="purse-row"><div><b>${esc(b.name)}のおさいふ</b><div>いま あるお金</div><h1 aria-label="${yen(b.balance)}円">${big(b.balance)}</h1></div>
+        <button class="stage" id="chara"><span class="say">${KIDS[b.id].say[!b.entries.length ? 'none' : b.spent > b.income ? 'over' : 'ok']}</span>${chara(b.id)}</button></div></header>
       <div class="body"><div class="months"><button id="prev" aria-label="前の月">${arrow(-1)}</button><span>${monthName(month)}</span><button id="next" aria-label="次の月" ${month >= me.today.slice(0, 7) ? 'disabled' : ''}>${arrow(1)}</button></div>
         <div class="sums"><div>もらった<b class="in">${yen(b.income)}円</b></div><div>つかった<b class="out">${yen(b.spent)}円</b></div></div>
         <p class="note">月の始め ${yen(b.start)}円 → 月の終わり ${yen(b.start + b.income - b.spent)}円</p>
@@ -192,6 +206,11 @@ async function book(state) {
         ${b.deleted?.length ? `<details><summary>消した記録 ${b.deleted.length}件（押すと戻せる）</summary><ul class="list">${b.deleted.map((e) => row(e, 'button')).join('')}</ul></details>` : ''}
       </div><div class="foot"><button class="main" id="add">記録する</button></div>`,
     wire() {
+      const act = (line) => { $('.say').textContent = line; Chara.joy($('canvas')); };
+      let taps = 0;
+      $('#chara').onclick = () => act(KIDS[b.id].tap[taps++ % 4]);
+      if (cheer) act(KIDS[b.id].say.saved);
+      cheer = false;
       const move = (d) => go({ ...state, month: moveMonth(month, d) }, true);
       $('#prev').onclick = () => move(-1);
       $('#next').onclick = () => move(1);
@@ -283,7 +302,7 @@ async function year(state) {
   const total = (k) => rows.reduce((s, r) => s + r[k], 0);
   const read = (r) => `<b>${r.i + 1}月</b><span><i class="sw b-in"></i>もらった ${yen(r.income)}円</span><span><i class="sw b-out"></i>つかった ${yen(r.spent)}円</span><span><i class="sw b-left"></i>残高 ${yen(r.balance)}円</span>`;
   return {
-    html: `<header class="bar"><h1>${esc(d.name)}の月ごと</h1><button class="text" id="cancel">もどる</button></header><div class="body">
+    html: `<header class="bar"><h1>${esc(d.name)}<span class="nb">の月ごと</span></h1>${chara(d.id, 'mini')}<button class="text" id="cancel">もどる</button></header><div class="body">
       <div class="months"><button id="prev" aria-label="前の年" ${y <= first.slice(0, 4) ? 'disabled' : ''}>${arrow(-1)}</button><span>${+y}年</span><button id="next" aria-label="次の年" ${y >= now.slice(0, 4) ? 'disabled' : ''}>${arrow(1)}</button></div>
       ${rows.length ? `
       <section class="chart"><h2>もらった・つかった（円）</h2><p class="keys"><span><i class="sw b-in"></i>もらった</span><span><i class="sw b-out"></i>つかった</span></p>${flowChart(rows)}</section>
@@ -319,7 +338,7 @@ async function form(state) {
   const base = b.balance - (old ? (old.kind === 'in' ? old.amount : -old.amount) : 0);
   const id = old?.id || crypto.randomUUID(); // 送り直しても同じ記録になるよう、番号は画面を開いたときに決める
   return {
-    html: `<header class="bar"><h1>${old ? '記録を直す' : '記録する'}</h1><button class="text" id="cancel">やめる</button></header>
+    html: `<header class="bar"><h1>${old ? '記録を直す' : '記録する'}</h1>${chara(state.id, 'mini')}<button class="text" id="cancel">やめる</button></header>
       <form novalidate><div class="body">
         ${me.role === 'parent' ? `<p class="note">${esc(b.name)}の記録</p>` : ''}
         <div class="kind" role="radiogroup" aria-label="もらった・つかった"><label><input type="radio" name="kind" value="in">もらった</label><label><input type="radio" name="kind" value="out">つかった</label></div>
@@ -369,6 +388,7 @@ async function form(state) {
           if (kind() === 'out' && after() < 0 && !await ask(`残高がマイナス（${yen(after())}円）になるよ。\nこのまま記録する？`, '記録する')) return;
           await api(old ? 'PUT' : 'POST', old ? 'entries/' + id : 'entries', data);
           toast(old ? '直したよ' : '記録したよ');
+          cheer = !old;
           history.back();
         });
       };

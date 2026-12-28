@@ -1,7 +1,7 @@
-:root { --ink: #1f2540; --sub: #565d78; --yellow: #ffd84d; --in: #1d4fa3; --out: #b3321c; --in-bg: #e3edff; --out-bg: #ffe6de; --line: #dfe2ec; }
+:root { --ink: #1f2540; --sub: #565d78; --yellow: #ffd84d; --in: #1d4fa3; --out: #b3321c; --in-bg: #e3edff; --out-bg: #ffe6de; --line: #dfe2ec; --head: var(--yellow); --page: #fff; --btn: #1f2540; --title: inherit; }
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
-body { margin: 0; background: #fff; color: var(--ink); font: 500 16px/1.5 'Zen Maru Gothic', 'Hiragino Maru Gothic ProN', sans-serif; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 500 16px/1.5 'Zen Maru Gothic', 'Hiragino Maru Gothic ProN', sans-serif; }
 body.parent-home { background: var(--yellow); }
 main { max-width: 480px; min-height: 100vh; min-height: 100dvh; margin: 0 auto; display: flex; flex-direction: column; }
 h1 { margin: 0; font-size: 26px; font-weight: 900; line-height: 1.3; overflow-wrap: anywhere; }
@@ -10,11 +10,10 @@ button { cursor: pointer; }
 button:disabled { opacity: .45; cursor: default; }
 :focus-visible { outline: 3px solid #2f6fe0; outline-offset: 2px; }
 .wait, .stop { padding: 48px 24px; }
-header { background: var(--yellow); padding: 20px 24px; }
+header { background: var(--head); padding: 20px 24px; }
 header.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .text { min-height: 44px; border: 0; background: none; padding: 0; font-weight: 700; flex: none; }
 .purse-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.purse-row svg { flex: none; }
 .big { display: block; font-size: clamp(36px, 13vw, 52px); font-weight: 900; line-height: 1.15; white-space: nowrap; }
 .big.long { font-size: clamp(28px, 9vw, 38px); }
 .big small { font-size: 24px; }
@@ -36,8 +35,8 @@ header.bar { display: flex; align-items: center; justify-content: space-between;
 .row b { font-weight: 900; font-size: 18px; white-space: nowrap; }
 details { border-top: 1px solid var(--line); padding-top: 4px; }
 summary { min-height: 44px; display: flex; align-items: center; color: var(--sub); font-weight: 700; cursor: pointer; }
-.foot { position: sticky; bottom: 0; padding: 12px 24px 20px; background: linear-gradient(transparent, #fff 12px); display: flex; flex-direction: column; gap: 10px; }
-.main { width: 100%; min-height: 56px; border: 0; border-radius: 28px; background: var(--ink); color: #fff; font-weight: 900; font-size: 18px; padding: 8px 16px; }
+.foot { position: sticky; bottom: 0; padding: 12px 24px 20px; background: linear-gradient(transparent, var(--page) 12px); display: flex; flex-direction: column; gap: 10px; }
+.main { width: 100%; min-height: 56px; border: 0; border-radius: 28px; background: var(--btn); color: #fff; font-weight: 900; font-size: 18px; padding: 8px 16px; }
 .line { flex: 1; min-height: 50px; border: 2px solid var(--ink); border-radius: 25px; background: none; font-weight: 700; padding: 4px 12px; }
 .pair { display: flex; gap: 10px; }
 form { display: contents; }
@@ -104,3 +103,52 @@ dialog::backdrop { background: rgb(31 37 64 / .5); }
 dialog p { margin: 0 0 20px; font-weight: 700; white-space: pre-line; overflow-wrap: anywhere; }
 dialog div { display: flex; gap: 10px; }
 dialog .main { flex: 1; min-height: 50px; font-size: 16px; }
+
+/* ---- キャラ ---- */
+.chara { width: 128px; height: auto; flex: none; display: block; }
+.chara.small { width: 84px; }
+.chara.mini { width: 52px; margin: -8px 0 -8px auto; }
+.stage { flex: none; width: 140px; position: relative; border: 0; background: none; padding: 0; touch-action: manipulation; -webkit-tap-highlight-color: transparent; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.say { margin: 0; min-height: 47px; display: grid; place-items: center; position: relative; background: #fff; border-radius: 14px; padding: 6px 10px; font-size: 13px; font-weight: 700; line-height: 1.35; text-align: center; white-space: pre; }
+.coin { position: absolute; left: 50%; bottom: 62px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: #ffd23f; border: 2px solid #c98a12; pointer-events: none; }
+.k1 .coin { background: #dcdce6; border-color: #77738a; }
+.nb { white-space: nowrap; }
+.say::after { content: ''; position: absolute; left: 50%; bottom: -7px; margin-left: -7px; border: 7px solid transparent; border-bottom: 0; border-top-color: #fff; }
+
+/* ---- 娘ごとのデザイン ---- */
+.kid h1, .kid h2, .kid .big, .kid .months span, .kid .main { font-family: var(--title); }
+.kid header { position: relative; }
+.kid .hero { padding: 18px 16px 0 24px; }
+.kid .hero .purse-row { align-items: flex-end; }
+.kid .hero .purse-row > div:first-child { padding-bottom: 34px; }
+.kid .big { font-size: clamp(30px, 10.5vw, 44px); }
+.kid .big.long { font-size: clamp(24px, 7.5vw, 32px); }
+.kid .sums div { border-radius: var(--r); }
+.kid .chart, .kid .list { background: #fff; border-radius: var(--r); padding: 12px 14px; }
+.kid details .list { padding: 0; }
+
+/* 上の子: 薄紫。月と星、明朝の見出し */
+.k1 { --head: #d9cdf0; --page: #f8f5fd; --ink: #2b2140; --sub: #62577a; --btn: #35264f; --line: #e2d9f0; --title: 'Shippori Mincho', 'Hiragino Mincho ProN', serif; --r: 10px; }
+.k1 header { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='150'%3E%3Cg fill='%23ffffff' fill-opacity='.55'%3E%3Cpath d='M46 20a17 17 0 1 0 15 25a14 14 0 1 1-15-25z'/%3E%3Cpath d='M130 28l2.500 7.500l7.500 2.500l-7.500 2.500l-2.500 7.500l-2.500-7.500l-7.500-2.500l7.500-2.500z'/%3E%3Cpath d='M92 96l2 6l6 2l-6 2l-2 6l-2-6l-6-2l6-2z'/%3E%3Ccircle cx='24' cy='110' r='2'/%3E%3Ccircle cx='158' cy='92' r='2.500'/%3E%3Ccircle cx='100' cy='56' r='1.500'/%3E%3C/g%3E%3C/svg%3E"), linear-gradient(#c9b9e8, #e4dbf5); border-bottom: 3px double #8d79b5; }
+.k1 .main, .k1 .line { border-radius: 12px; }
+.k1 .kind, .k1 .kind label, .k1 .chips label { border-radius: 10px; }
+.k1 .kind { background: #e9e2f5; }
+.k1 .say { border-radius: 6px; background: #35264f; color: #fff; }
+.k1 .say::after { border-top-color: #35264f; }
+.k1 .chips label:has(:checked) { background: var(--btn); border-color: var(--btn); }
+
+/* 下の子: 薄ピンク。水玉とふわふわのふち、まるい見出し */
+.k2 { --head: #ffd9e3; --page: #fff7f9; --ink: #54283a; --sub: #85586a; --btn: #c4356a; --line: #fbdde6; --title: 'Mochiy Pop One', 'Zen Maru Gothic', sans-serif; --r: 22px; }
+.k2 h1, .k2 h2, .k2 .big, .k2 .months span, .k2 .main { font-weight: 400; }
+.k2 h1 { font-size: 23px; }
+.k2 header { background: radial-gradient(circle, rgb(255 255 255 / .6) 5px, transparent 5.5px) 0 0 / 36px 36px, radial-gradient(circle, rgb(255 255 255 / .6) 3px, transparent 3.5px) 18px 18px / 36px 36px, var(--head); }
+.k2 header::after { content: ''; position: absolute; left: 0; right: 0; bottom: -11px; height: 12px; background: radial-gradient(circle at 12px 0, var(--head) 11.5px, transparent 12px) 0 0 / 24px 12px repeat-x; }
+.k2 .body { padding-top: 24px; }
+.k2 .kind { background: #ffe6ed; }
+.k2 .line, .k2 .chips label { border-color: #eda3ba; }
+.k2 .field { border-color: #c98299; }
+.k2 .chips label:has(:checked) { background: var(--btn); border-color: var(--btn); }
+
+/* 親のホームのカードも、それぞれの色で */
+.card.c1 { background: linear-gradient(120deg, #fff 55%, #d9cdf0); }
+.card.c2 { background: linear-gradient(120deg, #fff 55%, #ffd9e3); }
