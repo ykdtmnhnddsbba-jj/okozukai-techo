@@ -142,7 +142,7 @@ async function family() {
     <button class="open" data-book="${esc(k.id)}"><div class="purse-row"><div>${esc(k.name)} ›${big(k.balance)}</div>${chara(k.id, 'small')}</div></button>
     ${['上の子', '下の子'].includes(k.name) ? '<button class="line" data-settings>名前を入れる</button>' : ''}
     <div class="mini"><span>もらった <b class="in">${yen(k.income)}円</b></span><span>つかった <b class="out">${yen(k.spent)}円</b></span></div>
-    ${k.allowanceGiven ? `<div class="done">${m}月分 ${yen(k.allowanceGiven)}円は渡した</div>`
+    ${k.allowanceGiven ? `<div class="done">${m}月分 ${yen(k.allowanceGiven)}円は入れてあるよ</div>`
     : k.allowance ? `<button class="main" data-give="${esc(k.id)}">${m}月分 ${yen(k.allowance)}円を渡した</button>`
       : '<button class="line" data-settings>毎月の額を決める</button>'}
     <div class="pair"><button class="line" data-add="${esc(k.id)}" aria-label="${esc(k.name)}の記録をする">記録する</button><button class="line" data-year="${esc(k.id)}" aria-label="${esc(k.name)}の月ごとの一覧">月ごと</button></div></section>`;
@@ -177,7 +177,7 @@ async function saveCsv() {
     rows.push([k.name, '', '始めるときの残高', '', '', '', '', left]);
     for (const e of k.entries) {
       left += e.kind === 'in' ? e.amount : -e.amount;
-      rows.push([k.name, e.date, e.kind === 'in' ? 'もらった' : 'つかった', e.amount, e.category, e.memo, e.byParent ? '親' : '本人', left]);
+      rows.push([k.name, e.date, e.kind === 'in' ? 'もらった' : 'つかった', e.amount, e.category, e.memo, e.auto ? '自動' : e.byParent ? '親' : '本人', left]);
     }
   }
   const a = document.createElement('a');
@@ -193,7 +193,7 @@ async function book(state) {
   const b = await api('GET', `book/${encodeURIComponent(state.id)}?month=${month}`);
   me.today = b.today; // 日付が変わっても開きっぱなしで使えるように
   const parent = me.role === 'parent';
-  const row = (e, tag) => `<li><${tag} class="row" ${tag === 'button' ? `data-id="${esc(e.id)}"` : ''}><time datetime="${e.date}">${+e.date.slice(8)}日</time><span>${esc(e.memo || e.category)}<small>${[e.memo ? esc(e.category) : '', e.byParent ? '親が入れた' : ''].filter(Boolean).join('・')}</small></span><b class="${e.kind}">${signed(e)}</b></${tag}></li>`;
+  const row = (e, tag) => `<li><${tag} class="row" ${tag === 'button' ? `data-id="${esc(e.id)}"` : ''}><time datetime="${e.date}">${+e.date.slice(8)}日</time><span>${esc(e.memo || e.category)}<small>${[e.memo ? esc(e.category) : '', e.auto ? '自動で入った' : e.byParent ? '親が入れた' : ''].filter(Boolean).join('・')}</small></span><b class="${e.kind}">${signed(e)}</b></${tag}></li>`;
   return {
     html: `<header class="hero">${parent ? '<button class="text" id="back">‹ 2人の画面へ</button>' : ''}
         <div class="purse-row"><div><b>${esc(b.name)}のおさいふ</b><div>いま あるお金</div><h1 aria-label="${yen(b.balance)}円">${big(b.balance)}</h1></div>
@@ -412,7 +412,7 @@ async function settings() {
     html: `<header class="bar"><h1>名前・<span class="nb">毎月の額・</span><span class="nb">リンク</span></h1><button class="text" id="cancel">もどる</button></header><div class="body">
       ${me.children.map((k) => `<form class="k" data-id="${esc(k.id)}" novalidate><section class="setting"><h2>${esc(k.name)}</h2>
         <div><label for="n-${esc(k.id)}">名前</label><input class="field" id="n-${esc(k.id)}" name="name" maxlength="20" autocomplete="off" value="${esc(k.name)}"></div>
-        <div><label for="a-${esc(k.id)}">毎月のお小遣い（円）</label><input class="field" id="a-${esc(k.id)}" name="allowance" inputmode="numeric" autocomplete="off" value="${k.allowance}"></div>
+        <div><label for="a-${esc(k.id)}">毎月のお小遣い（円）</label><input class="field" id="a-${esc(k.id)}" name="allowance" inputmode="numeric" autocomplete="off" value="${k.allowance}"><p class="note">毎月1日に、この額が自動で入るよ。0円にすると入らない。</p></div>
         <div><label for="o-${esc(k.id)}">始めるときの残高（円）</label><input class="field" id="o-${esc(k.id)}" name="opening" inputmode="numeric" autocomplete="off" value="${k.openingBalance}"></div>
         <button class="main">保存する</button>
         <button type="button" class="line" data-link>リンクを作り直す</button><div class="new" hidden></div></section></form>`).join('')}

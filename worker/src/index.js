@@ -7,6 +7,7 @@ const CORS = {
 };
 const MAX = 1000000;
 const ALLOWANCE = 'お小遣い';
+const AUTO = 'auto'; // 自動で入れた記録の created_by
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -100,6 +101,7 @@ async function summary(db, m, month) {
 const publicEntry = (e, me) => ({
   id: e.id, date: e.date, kind: e.kind, amount: e.amount, category: e.category, memo: e.memo,
   byParent: e.created_by !== e.member_id,
+  auto: e.created_by === AUTO,
   editable: me.role === 'parent' || e.created_by === me.id,
 });
 
@@ -118,6 +120,22 @@ async function findEntry(db, me, id) {
   if (!e || (me.role !== 'parent' && e.member_id !== me.id)) throw new HttpError(404, '記録が見つからないよ');
   if (!publicEntry(e, me).editable) throw new HttpError(403, '親が入れた記録は、親だけが直せるよ');
   return e;
+}
+
+// 毎月1日（日本時間）に、設定された額のお小遣いを1人1件入れる。wrangler.toml の時刻に、1日の朝まで何度か呼ばれる。
+// 番号を月ごとに決めておき、2回目以降や、親が消したあとには入れ直さない。その月にもう渡してあるときも入れない
+export async function giveMonthly(db, at = Date.now()) {
+  const today = todayJst(at);
+  if (!today.endsWith('-01')) return 0;
+  const month = today.slice(0, 7);
+  const r = await db.prepare(`INSERT OR IGNORE INTO entries
+    (id, member_id, date, kind, amount, category, memo, created_by, created_at, updated_at)
+    SELECT ?1 || '-' || m.id || '-' || ?2, m.id, ?3, 'in', m.allowance, ?4, '', ?1, ?5, ?5 FROM members m
+    WHERE m.role = 'child' AND m.allowance > 0
+      AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.member_id = m.id AND e.kind = 'in' AND e.category = ?4
+        AND e.date BETWEEN ?3 AND ?2 || '-31' AND e.deleted_at IS NULL)`)
+    .bind(AUTO, month, today, ALLOWANCE, new Date(at).toISOString()).run();
+  return r.meta.changes;
 }
 
 const parentOnly = (me) => { if (me.role !== 'parent') throw new HttpError(403, '親だけができることだよ'); };
@@ -234,6 +252,9 @@ async function route(req, env) {
 }
 
 export default {
+  async scheduled(event, env) {
+    await giveMonthly(env.DB, event.scheduledTime);
+  },
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     try {

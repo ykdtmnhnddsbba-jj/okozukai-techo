@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import worker, { sha256, todayJst } from '../src/index.js';
+import worker, { giveMonthly, sha256, todayJst } from '../src/index.js';
 
 // D1 と同じ呼び方で使える、テスト用のメモリ上のDB
 function d1() {
@@ -22,12 +22,14 @@ async function setup() {
   for (const [id, role, sort] of [['parent', 'parent', 0], ['child1', 'child', 1], ['child2', 'child', 2]]) {
     await DB.prepare('INSERT INTO members (id, role, name, sort, token_hash) VALUES (?,?,?,?,?)').bind(id, role, id, sort, await sha256('tok-' + id)).run();
   }
-  return async (who, method, path, data) => {
+  const call = async (who, method, path, data) => {
     const r = await worker.fetch(new Request('https://x' + path, {
       method, headers: { Authorization: 'Bearer ' + (who.startsWith('raw:') ? who.slice(4) : 'tok-' + who) }, body: data && JSON.stringify(data),
     }), { DB });
     return { status: r.status, body: await r.json() };
   };
+  call.db = DB;
+  return call;
 }
 const entry = (member, o = {}) => ({ id: crypto.randomUUID(), member, date: '2026-01-10', kind: 'out', amount: 100, category: '本', memo: '', ...o });
 
@@ -146,4 +148,45 @@ test('月ごとの合計。娘はもう1人の分を見られない', async () =
   assert.equal(r.body.openingBalance, 1000);
   assert.deepEqual(r.body.months.map((m) => [m.month, m.income, m.spent]), [['2025-12', 500, 0], ['2026-01', 300, 70]]);
   assert.equal((await call('child1', 'GET', '/api/months/child2')).status, 403);
+});
+
+test('毎月1日に、設定された額が1人1件だけ自動で入る', async () => {
+  const call = await setup();
+  const set = (id, allowance) => call('parent', 'PUT', '/api/members/' + id, { name: id, openingBalance: 0, allowance });
+  const run = (t) => worker.scheduled({ scheduledTime: Date.parse(t) }, { DB: call.db });
+  const jan = async (id) => (await call('parent', 'GET', `/api/book/${id}?month=2026-01`)).body;
+  await set('child1', 3000);
+  await set('child2', 1500);
+  await run('2025-12-31T14:59:00Z'); // 日本時間 12/31 23:59
+  assert.equal((await jan('child1')).balance, 0);
+  await run('2025-12-31T15:05:00Z'); // 日本時間 1/1 0:05
+  await run('2025-12-31T16:05:00Z');
+  assert.deepEqual([(await jan('child1')).entries.length, (await jan('child1')).balance, (await jan('child2')).balance], [1, 3000, 1500]);
+  const e = (await call('child1', 'GET', '/api/book/child1?month=2026-01')).body.entries[0];
+  assert.deepEqual([e.date, e.category, e.auto, e.editable], ['2026-01-01', 'お小遣い', true, false]);
+  // 親が消したら、同じ月には入れ直さない
+  assert.equal((await call('parent', 'DELETE', '/api/entries/' + e.id)).status, 200);
+  await run('2025-12-31T17:05:00Z');
+  assert.equal((await jan('child1')).balance, 0);
+  // 額を変えると次の月から変わり、0なら入らない
+  await set('child1', 0);
+  await set('child2', 2000);
+  await run('2026-01-31T15:05:00Z');
+  assert.deepEqual([(await jan('child1')).balance, (await jan('child2')).balance], [0, 3500]);
+});
+
+test('その月にもう渡してあれば自動では入らず、自動で入ったあとは手でも二重に入らない', async () => {
+  const call = await setup();
+  await call('parent', 'PUT', '/api/members/child1', { name: 'A', openingBalance: 0, allowance: 3000 });
+  const first = todayJst().slice(0, 7) + '-01';
+  const at = Date.parse(first + 'T00:05:00+09:00');
+  await call('parent', 'POST', '/api/members/child1/allowance');
+  assert.equal(await giveMonthly(call.db, at), 0);
+  assert.equal((await call('child1', 'GET', '/api/book/child1')).body.balance, 3000);
+
+  const other = await setup();
+  await other('parent', 'PUT', '/api/members/child1', { name: 'A', openingBalance: 0, allowance: 3000 });
+  assert.equal(await giveMonthly(other.db, at), 1);
+  assert.equal((await other('parent', 'POST', '/api/members/child1/allowance')).body.added, false);
+  assert.equal((await other('child1', 'GET', '/api/book/child1')).body.balance, 3000);
 });

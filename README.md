@@ -24,6 +24,14 @@
 残高は保存しない。`opening_balance ＋ もらった合計 − つかった合計` で毎回計算する。
 「今月分を渡した」は、その月に「お小遣い」の記録が無いときだけ1件入る。
 
+## 毎月1日の自動のお小遣い
+
+日本時間の毎月1日に、`members.allowance` の額を1人1件ずつ入れる（0なら入れない）。Worker の Cron（`wrangler.toml` の `[triggers]`）が 0:05〜8:05 に毎時 `giveMonthly` を呼ぶ。
+
+- 番号を `auto-child1-2027-01` のように月ごとに決めておき、何度呼ばれても1件だけ。親が消したら、その月は入れ直さない
+- その月にもう「お小遣い」の記録があれば入れない
+- 額は1日の時点の設定。さかのぼって入れることはしない。1日に入らなかったときは「〇月分を渡した」で入れる
+
 `memo` は画面では「内容」と呼ぶ。月ごとの一覧（`GET /api/months/:id`）は月別の合計だけを返し、月の終わりの残高は画面で計算する。
 
 ## 娘ごとのデザインとキャラ
@@ -45,7 +53,7 @@ powershell -ExecutionPolicy Bypass -File .\setup.ps1
 ## 更新
 
 - `docs/`: push だけ。JS・CSS を変えたら `index.html` の `?v=` を上げる
-- `worker/`: `cd C:\yutaro\App\okozukai-techo\worker; git pull; npx wrangler deploy`
+- `worker/`: `cd C:\yutaro\App\okozukai-techo\worker; git pull --rebase --autostash; npx wrangler deploy`（`wrangler.toml` に PC だけの書き換えがあるので `--autostash` を付ける）
 
 ## 手元で確かめる
 

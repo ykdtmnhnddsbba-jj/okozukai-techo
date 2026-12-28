@@ -2,6 +2,10 @@ name = "okozukai-techo"
 main = "src/index.js"
 compatibility_date = "2025-01-01"
 
+# 日本時間で月末〜1日の 0:05〜8:05 に毎時。1日のときだけお小遣いを入れる（失敗しても次の回で入る）
+[triggers]
+crons = ["5 15-23 28-31 * *"]
+
 # setup.ps1 が `wrangler d1 create` の結果で database_id を書き換える
 [[d1_databases]]
 binding = "DB"
