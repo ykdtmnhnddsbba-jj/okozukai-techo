@@ -140,6 +140,7 @@ async function family() {
   const m = +month.slice(5);
   const card = (k) => `<section class="card c${KIDS[k.id].n}">
     <button class="open" data-book="${esc(k.id)}"><div class="purse-row"><div>${esc(k.name)} ›${big(k.balance)}</div>${chara(k.id, 'small')}</div></button>
+    ${['上の子', '下の子'].includes(k.name) ? '<button class="line" data-settings>名前を入れる</button>' : ''}
     <div class="mini"><span>もらった <b class="in">${yen(k.income)}円</b></span><span>つかった <b class="out">${yen(k.spent)}円</b></span></div>
     ${k.allowanceGiven ? `<div class="done">${m}月分 ${yen(k.allowanceGiven)}円は渡した</div>`
     : k.allowance ? `<button class="main" data-give="${esc(k.id)}">${m}月分 ${yen(k.allowance)}円を渡した</button>`
@@ -148,7 +149,7 @@ async function family() {
   return {
     html: `<header><h1>2人のお小遣い</h1>${monthName(month)}</header>
       <div class="body">${me.children.map(card).join('')}</div>
-      <div class="foot"><div class="pair"><button class="line" data-settings>毎月の額・リンク</button><button class="line" id="csv">CSVで保存</button></div></div>`,
+      <div class="foot"><div class="pair"><button class="line" data-settings>名前・設定</button><button class="line" id="csv">CSVで保存</button></div></div>`,
     wire() {
       app.querySelectorAll('[data-book]').forEach((b) => { b.onclick = () => go({ view: 'book', id: b.dataset.book }); });
       app.querySelectorAll('[data-add]').forEach((b) => { b.onclick = () => go({ view: 'form', id: b.dataset.add }); });
@@ -408,7 +409,7 @@ async function form(state) {
 async function settings() {
   me = await api('GET', 'me');
   return {
-    html: `<header class="bar"><h1>毎月の額・リンク</h1><button class="text" id="cancel">もどる</button></header><div class="body">
+    html: `<header class="bar"><h1>名前・<span class="nb">毎月の額・</span><span class="nb">リンク</span></h1><button class="text" id="cancel">もどる</button></header><div class="body">
       ${me.children.map((k) => `<form class="k" data-id="${esc(k.id)}" novalidate><section class="setting"><h2>${esc(k.name)}</h2>
         <div><label for="n-${esc(k.id)}">名前</label><input class="field" id="n-${esc(k.id)}" name="name" maxlength="20" autocomplete="off" value="${esc(k.name)}"></div>
         <div><label for="a-${esc(k.id)}">毎月のお小遣い（円）</label><input class="field" id="a-${esc(k.id)}" name="allowance" inputmode="numeric" autocomplete="off" value="${k.allowance}"></div>
