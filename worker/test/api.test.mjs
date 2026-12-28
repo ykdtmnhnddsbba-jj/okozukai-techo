@@ -132,3 +132,18 @@ test('リンクを作り直すと、前のリンクは使えない', async () =>
   assert.equal((await call('child1', 'GET', '/api/me')).status, 401);
   assert.equal((await call('raw:' + token, 'GET', '/api/me')).body.id, 'child1');
 });
+
+test('月ごとの合計。娘はもう1人の分を見られない', async () => {
+  const call = await setup();
+  await call('parent', 'PUT', '/api/members/child1', { name: 'A', openingBalance: 1000, allowance: 0 });
+  const del = entry('child1', { date: '2026-03-01', amount: 999 });
+  for (const e of [entry('child1', { date: '2025-12-31', kind: 'in', amount: 500, category: '臨時収入' }), entry('child1', { date: '2026-01-31', amount: 70, category: '臨時の支出' }),
+    entry('child1', { date: '2026-01-01', kind: 'in', amount: 300 }), entry('child2', { date: '2026-01-05', amount: 5 }), del]) {
+    assert.equal((await call('parent', 'POST', '/api/entries', e)).status, 200);
+  }
+  await call('parent', 'DELETE', '/api/entries/' + del.id);
+  const r = await call('child1', 'GET', '/api/months/child1');
+  assert.equal(r.body.openingBalance, 1000);
+  assert.deepEqual(r.body.months.map((m) => [m.month, m.income, m.spent]), [['2025-12', 500, 0], ['2026-01', 300, 70]]);
+  assert.equal((await call('child1', 'GET', '/api/months/child2')).status, 403);
+});

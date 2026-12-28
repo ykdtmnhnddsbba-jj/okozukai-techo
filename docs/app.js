@@ -2,8 +2,8 @@
 const API = window.OKOZUKAI_API;
 const KEY = 'okozukai.token';
 const CATS = {
-  out: ['おやつ', '文ぼう具', '本', 'しゅみ', '友だちと', 'その他'],
-  in: ['お小遣い', 'お年玉', 'おてつだい', 'プレゼント', 'その他'],
+  out: ['おやつ', '文ぼう具', '本', 'しゅみ', '友だちと', '臨時の支出', 'その他'],
+  in: ['お小遣い', '臨時収入', 'お年玉', 'おてつだい', 'プレゼント', 'その他'],
 };
 const app = document.getElementById('app');
 const $ = (s, root = app) => root.querySelector(s);
@@ -97,7 +97,7 @@ addEventListener('popstate', (e) => { if (me) show(e.state?.view ? e.state : hom
 
 async function show(state) {
   const turn = ++shown;
-  const draw = { family, book, form, settings }[state.view];
+  const draw = { family, book, year, form, settings }[state.view];
   try {
     const done = await draw(state);
     if (turn !== shown) return; // 読みこみ中に別の画面へ移った
@@ -130,13 +130,16 @@ async function family() {
     <div class="mini"><span>もらった <b class="in">${yen(k.income)}円</b></span><span>つかった <b class="out">${yen(k.spent)}円</b></span></div>
     ${k.allowanceGiven ? `<div class="done">${m}月分 ${yen(k.allowanceGiven)}円は渡した</div>`
     : k.allowance ? `<button class="main" data-give="${esc(k.id)}">${m}月分 ${yen(k.allowance)}円を渡した</button>`
-      : '<button class="line" data-settings>毎月の額を決める</button>'}</section>`;
+      : '<button class="line" data-settings>毎月の額を決める</button>'}
+    <div class="pair"><button class="line" data-add="${esc(k.id)}" aria-label="${esc(k.name)}の記録をする">記録する</button><button class="line" data-year="${esc(k.id)}" aria-label="${esc(k.name)}の月ごとの一覧">月ごと</button></div></section>`;
   return {
     html: `<header><h1>2人のお小遣い</h1>${monthName(month)}</header>
       <div class="body">${me.children.map(card).join('')}</div>
       <div class="foot"><div class="pair"><button class="line" data-settings>毎月の額・リンク</button><button class="line" id="csv">CSVで保存</button></div></div>`,
     wire() {
       app.querySelectorAll('[data-book]').forEach((b) => { b.onclick = () => go({ view: 'book', id: b.dataset.book }); });
+      app.querySelectorAll('[data-add]').forEach((b) => { b.onclick = () => go({ view: 'form', id: b.dataset.add }); });
+      app.querySelectorAll('[data-year]').forEach((b) => { b.onclick = () => go({ view: 'year', id: b.dataset.year }); });
       app.querySelectorAll('[data-settings]').forEach((b) => { b.onclick = () => go({ view: 'settings' }); });
       app.querySelectorAll('[data-give]').forEach((b) => {
         b.onclick = () => busy(b, async () => {
@@ -154,7 +157,7 @@ async function saveCsv() {
   const { children } = await api('GET', 'export');
   // 表計算ソフトが式として動かさないよう、記号で始まる文字には ' をつける
   const cell = (v) => `"${String(typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? "'" + v : v).replace(/"/g, '""')}"`;
-  const rows = [['名前', '日付', '種類', '金額', '何に', 'メモ', '入れた人', '残高']];
+  const rows = [['名前', '日付', '種類', '金額', '分類', '内容', '入れた人', '残高']];
   for (const k of children) {
     let left = k.openingBalance;
     rows.push([k.name, '', '始めるときの残高', '', '', '', '', left]);
@@ -176,14 +179,16 @@ async function book(state) {
   const b = await api('GET', `book/${encodeURIComponent(state.id)}?month=${month}`);
   me.today = b.today; // 日付が変わっても開きっぱなしで使えるように
   const parent = me.role === 'parent';
-  const row = (e, tag) => `<li><${tag} class="row" ${tag === 'button' ? `data-id="${esc(e.id)}"` : ''}><time datetime="${e.date}">${+e.date.slice(8)}日</time><span>${esc(e.category)}<small>${[esc(e.memo), e.byParent ? '親が入れた' : ''].filter(Boolean).join('・')}</small></span><b class="${e.kind}">${signed(e)}</b></${tag}></li>`;
+  const row = (e, tag) => `<li><${tag} class="row" ${tag === 'button' ? `data-id="${esc(e.id)}"` : ''}><time datetime="${e.date}">${+e.date.slice(8)}日</time><span>${esc(e.memo || e.category)}<small>${[e.memo ? esc(e.category) : '', e.byParent ? '親が入れた' : ''].filter(Boolean).join('・')}</small></span><b class="${e.kind}">${signed(e)}</b></${tag}></li>`;
   return {
     html: `<header>${parent ? '<button class="text" id="back">‹ 2人の画面へ</button>' : ''}
         <div class="purse-row"><div><b>${esc(b.name)}のおさいふ</b><div>いま あるお金</div><h1 aria-label="${yen(b.balance)}円">${big(b.balance)}</h1></div>${purse(b.id === 'child2', 104)}</div></header>
       <div class="body"><div class="months"><button id="prev" aria-label="前の月">${arrow(-1)}</button><span>${monthName(month)}</span><button id="next" aria-label="次の月" ${month >= me.today.slice(0, 7) ? 'disabled' : ''}>${arrow(1)}</button></div>
         <div class="sums"><div>もらった<b class="in">${yen(b.income)}円</b></div><div>つかった<b class="out">${yen(b.spent)}円</b></div></div>
         <p class="note">月の始め ${yen(b.start)}円 → 月の終わり ${yen(b.start + b.income - b.spent)}円</p>
+        <button class="line" id="year">月ごとの一覧・グラフ</button>
         ${b.entries.length ? `<ul class="list">${b.entries.map((e) => row(e, e.editable ? 'button' : 'div')).join('')}</ul>` : '<p class="note">この月の記録は、まだないよ。</p>'}
+        ${byCategory(b.entries)}
         ${b.deleted?.length ? `<details><summary>消した記録 ${b.deleted.length}件（押すと戻せる）</summary><ul class="list">${b.deleted.map((e) => row(e, 'button')).join('')}</ul></details>` : ''}
       </div><div class="foot"><button class="main" id="add">記録する</button></div>`,
     wire() {
@@ -191,6 +196,7 @@ async function book(state) {
       $('#prev').onclick = () => move(-1);
       $('#next').onclick = () => move(1);
       if (parent) $('#back').onclick = () => go({ view: 'family' });
+      $('#year').onclick = () => go({ view: 'year', id: b.id, year: month.slice(0, 4) });
       $('#add').onclick = () => go({ view: 'form', id: b.id, month });
       app.querySelectorAll('.body > .list [data-id]').forEach((r) => {
         r.onclick = () => go({ view: 'form', id: b.id, month, entry: b.entries.find((e) => e.id === r.dataset.id) });
@@ -202,6 +208,105 @@ async function book(state) {
           await show(state);
         });
       });
+    },
+  };
+}
+
+// その月に何につかったか（多い順の横棒）
+function byCategory(entries) {
+  const sum = new Map();
+  for (const e of entries) if (e.kind === 'out') sum.set(e.category, (sum.get(e.category) || 0) + e.amount);
+  if (!sum.size) return '';
+  const rows = [...sum].sort((a, b) => b[1] - a[1]);
+  return `<section class="chart"><h2>何につかった？</h2><ul class="bars">${rows.map(([c, n]) => `<li><span>${esc(c)}</span><i style="--w:${n / rows[0][1]}"></i><b>${yen(n)}円</b></li>`).join('')}</ul></section>`;
+}
+
+// ---- 月ごとの一覧とグラフ ----
+// 目もりは 1・2・5 の区切りのよい数にする
+function ticks(lo, hi) {
+  const raw = Math.max(hi - lo, 100) / 3;
+  const p = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].find((k) => k * p >= raw) * p;
+  const out = [];
+  for (let v = Math.floor(lo / step) * step; v < hi + step; v += step) out.push(v);
+  return out;
+}
+const W = 340;
+const H = 170;
+const L = 50;
+function frame(lo, hi) {
+  const t = ticks(lo, hi);
+  const y = (v) => H - 24 - (v - t[0]) / (t[t.length - 1] - t[0]) * (H - 34);
+  const slot = (W - L) / 12;
+  return {
+    y, x: (i) => L + slot * (i + 0.5),
+    back: t.map((v) => `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="${v === 0 ? 'zero' : 'grid'}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${yen(v)}</text>`).join('')
+      + Array.from({ length: 12 }, (_, i) => `<text x="${L + slot * (i + 0.5)}" y="${H - 6}" text-anchor="middle">${i + 1}</text>`).join(''),
+    hits: (rows) => rows.map((r) => `<rect class="hit" data-m="${r.month}" x="${L + slot * r.i}" y="0" width="${slot}" height="${H}"/>`).join(''),
+  };
+}
+// 上だけ角を丸めた棒
+const bar = (x, w, top, base, cls) => {
+  const h = base - top;
+  if (h <= 0) return '';
+  const r = Math.min(4, h, w / 2);
+  return `<path class="${cls}" d="M${x} ${base}V${top + r}q0 ${-r} ${r} ${-r}h${w - 2 * r}q${r} 0 ${r} ${r}V${base}Z"/>`;
+};
+function flowChart(rows) {
+  const f = frame(0, Math.max(...rows.map((r) => Math.max(r.income, r.spent))));
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="月ごとの、もらった金額とつかった金額の棒グラフ。数字は下の表にあります">${f.back}
+    ${rows.map((r) => bar(f.x(r.i) - 10, 9, f.y(r.income), f.y(0), 'b-in') + bar(f.x(r.i) + 1, 9, f.y(r.spent), f.y(0), 'b-out')).join('')}${f.hits(rows)}</svg>`;
+}
+function balanceChart(rows) {
+  const v = rows.map((r) => r.balance);
+  const f = frame(Math.min(0, ...v), Math.max(0, ...v));
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="月の終わりの残高の折れ線グラフ。数字は下の表にあります">${f.back}
+    <polyline points="${rows.map((r) => `${f.x(r.i)},${f.y(r.balance)}`).join(' ')}"/>
+    ${rows.map((r) => `<circle cx="${f.x(r.i)}" cy="${f.y(r.balance)}" r="4"/>`).join('')}${f.hits(rows)}</svg>`;
+}
+
+async function year(state) {
+  const d = await api('GET', `months/${encodeURIComponent(state.id)}`);
+  me.today = d.today;
+  const now = d.today.slice(0, 7);
+  const first = d.months[0]?.month || now;
+  const y = state.year || now.slice(0, 4);
+  // 記録のない月も0円として、最初の記録の月から今月まで並べる
+  const all = [];
+  let left = d.openingBalance;
+  for (let m = first; m <= now; m = moveMonth(m, 1)) {
+    const { income = 0, spent = 0 } = d.months.find((r) => r.month === m) || {};
+    left += income - spent;
+    all.push({ month: m, i: +m.slice(5) - 1, income, spent, balance: left });
+  }
+  const rows = all.filter((r) => r.month.startsWith(y));
+  const total = (k) => rows.reduce((s, r) => s + r[k], 0);
+  const read = (r) => `<b>${r.i + 1}月</b><span><i class="sw b-in"></i>もらった ${yen(r.income)}円</span><span><i class="sw b-out"></i>つかった ${yen(r.spent)}円</span><span><i class="sw b-left"></i>残高 ${yen(r.balance)}円</span>`;
+  return {
+    html: `<header class="bar"><h1>${esc(d.name)}の月ごと</h1><button class="text" id="cancel">もどる</button></header><div class="body">
+      <div class="months"><button id="prev" aria-label="前の年" ${y <= first.slice(0, 4) ? 'disabled' : ''}>${arrow(-1)}</button><span>${+y}年</span><button id="next" aria-label="次の年" ${y >= now.slice(0, 4) ? 'disabled' : ''}>${arrow(1)}</button></div>
+      ${rows.length ? `
+      <section class="chart"><h2>もらった・つかった（円）</h2><p class="keys"><span><i class="sw b-in"></i>もらった</span><span><i class="sw b-out"></i>つかった</span></p>${flowChart(rows)}</section>
+      <section class="chart"><h2>月の終わりの残高（円）</h2>${balanceChart(rows)}</section>
+      <p class="read" role="status"></p>
+      <table><thead><tr><th>月</th><th>もらった</th><th>つかった</th><th>残高</th></tr></thead>
+        <tbody>${[...rows].reverse().map((r) => `<tr data-m="${r.month}"><th scope="row"><button aria-label="${r.i + 1}月の明細を見る">${r.i + 1}月 ›</button></th><td>${yen(r.income)}</td><td>${yen(r.spent)}</td><td>${yen(r.balance)}</td></tr>`).join('')}</tbody>
+        <tfoot><tr><th scope="row">合計</th><td>${yen(total('income'))}</td><td>${yen(total('spent'))}</td><td></td></tr></tfoot></table>
+      <p class="note">月を押すと、その月の明細が見られるよ。</p>` : '<p class="note">この年の記録は、まだないよ。</p>'}</div>`,
+    wire() {
+      const move = (n) => go({ ...state, year: String(+y + n).padStart(4, '0') }, true);
+      $('#prev').onclick = () => move(-1);
+      $('#next').onclick = () => move(1);
+      $('#cancel').onclick = () => history.back();
+      if (!rows.length) return;
+      // グラフの月をさわると、その月の数字を出す
+      const pick = (m) => {
+        app.querySelectorAll('.hit').forEach((h) => h.classList.toggle('on', h.dataset.m === m));
+        $('.read').innerHTML = read(rows.find((r) => r.month === m));
+      };
+      pick(rows[rows.length - 1].month);
+      app.querySelectorAll('.hit').forEach((h) => { h.onclick = h.onpointerenter = () => pick(h.dataset.m); });
+      app.querySelectorAll('tbody tr').forEach((r) => { r.onclick = () => go({ view: 'book', id: d.id, month: r.dataset.m }); });
     },
   };
 }
@@ -221,7 +326,7 @@ async function form(state) {
         <div><label for="amount">いくら？</label><div class="yen"><input id="amount" inputmode="numeric" autocomplete="off" maxlength="9" placeholder="0" value="${old ? old.amount : ''}">円</div></div>
         <fieldset><legend>何に？</legend><div class="chips"></div></fieldset>
         <div><label for="date">いつ？</label><input class="field" id="date" type="date" max="${me.today}" value="${old ? old.date : me.today}"></div>
-        <div><label for="memo">メモ（なくてもOK）</label><input class="field" id="memo" maxlength="100" autocomplete="off" value="${esc(old ? old.memo : '')}"></div>
+        <div><label for="memo">内容（なくてもOK）</label><input class="field" id="memo" maxlength="100" autocomplete="off" placeholder="例：まんが、ケーキ" value="${esc(old ? old.memo : '')}"></div>
         <div class="left"><span>記録すると、のこりは</span><b></b></div>
         ${old ? '<button type="button" class="line" id="del">この記録を消す</button>' : ''}
       </div><div class="foot"><p class="err" role="alert" hidden></p><button class="main" id="save">${old ? 'これで直す' : 'これで記録する'}</button></div></form>`,
@@ -269,7 +374,7 @@ async function form(state) {
       };
       if (old) {
         $('#del').onclick = (ev) => busy(ev.currentTarget, async () => {
-          if (!await ask(`${old.category} ${signed(old)}円を消す？`, '消す')) return;
+          if (!await ask(`${old.memo || old.category} ${signed(old)}円を消す？`, '消す')) return;
           await api('DELETE', 'entries/' + id);
           toast('消したよ');
           history.back();

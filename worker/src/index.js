@@ -144,6 +144,15 @@ async function route(req, env) {
     }
     case 'GET book/:id':
       return book(db, me, id, checkMonth(url.searchParams.get('month')));
+    case 'GET months/:id': {
+      // 月ごとの合計。残高は画面側で、始めるときの残高から順に足し引きする
+      const m = await findChild(db, me, id);
+      const { results } = await db.prepare(`SELECT substr(date, 1, 7) AS month,
+          SUM(CASE kind WHEN 'in' THEN amount ELSE 0 END) AS income,
+          SUM(CASE kind WHEN 'out' THEN amount ELSE 0 END) AS spent
+        FROM entries WHERE member_id = ? AND deleted_at IS NULL GROUP BY 1 ORDER BY 1`).bind(m.id).all();
+      return { today: todayJst(), id: m.id, name: m.name, openingBalance: m.opening_balance, months: results };
+    }
 
     case 'POST entries': {
       const b = await body(req);
