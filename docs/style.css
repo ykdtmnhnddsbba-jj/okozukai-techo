@@ -109,8 +109,11 @@ dialog .main { flex: 1; min-height: 50px; font-size: 16px; }
 .chara { width: 128px; height: auto; flex: none; display: block; }
 .chara.small { width: 84px; }
 .chara.mini { width: 52px; margin: -8px 0 -8px auto; }
-.stage { flex: none; width: 140px; position: relative; border: 0; background: none; padding: 0; touch-action: manipulation; -webkit-tap-highlight-color: transparent; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.stage { flex: none; width: 140px; position: relative; min-height: 246px; justify-content: flex-end; border: 0; background: none; padding: 0; touch-action: manipulation; -webkit-tap-highlight-color: transparent; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .say { margin: 0; min-height: 47px; display: grid; place-items: center; position: relative; background: #fff; border-radius: 14px; padding: 6px 10px; font-size: 13px; font-weight: 700; line-height: 1.35; text-align: center; white-space: pre; }
+.say .yet { opacity: 0; }
+.say.wide { display: block; align-self: stretch; min-height: 0; text-align: left; padding: 8px 14px; font-size: 14px; }
+.kid .say.wide { box-shadow: 0 0 0 1px var(--line); }
 .coin { position: absolute; left: 50%; bottom: 62px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: #ffd23f; border: 2px solid #c98a12; pointer-events: none; }
 .k1 .coin { background: #dcdce6; border-color: #77738a; }
 .nb { white-space: nowrap; }
@@ -153,3 +156,7 @@ dialog .main { flex: 1; min-height: 50px; font-size: 16px; }
 /* 親のホームのカードも、それぞれの色で */
 .card.c1 { background: linear-gradient(120deg, #fff 55%, #d9cdf0); }
 .card.c2 { background: linear-gradient(120deg, #fff 55%, #ffd9e3); }
+
+/* 横長のふきだしは、右上のキャラに向ける */
+.say.wide::after { left: auto; right: 79px; bottom: auto; top: -7px; border: 7px solid transparent; border-top: 0; border-bottom-color: #fff; }
+.k1 .say.wide::after { border-top-color: transparent; border-bottom-color: #35264f; }

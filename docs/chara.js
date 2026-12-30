@@ -14,6 +14,7 @@ const Chara = (() => {
   pose.width = W; pose.height = H;
   const pc = pose.getContext('2d');
   const joyUntil = new WeakMap();
+  const talking = new WeakMap(); // 話し始めと終わりの時刻
   let raf = 0, last = 0;
 
   // 上の子の猫: まぶたが重たそうに下りる
@@ -76,6 +77,28 @@ const Chara = (() => {
       pc.stroke();
     }
   }
+  // 話しているときの口。open は 0（閉じる）〜1（開く）
+  function catMouth(open) {
+    if (open < .12) return;
+    pc.beginPath();
+    pc.moveTo(204, 256);
+    pc.lineTo(215, 249);
+    pc.lineTo(226, 256);
+    pc.quadraticCurveTo(224, 257 + 13 * open, 215, 257 + 13 * open);
+    pc.quadraticCurveTo(206, 257 + 13 * open, 204, 256);
+    pc.fillStyle = '#8d3f5c';
+    pc.fill();
+    pc.strokeStyle = '#0d0c10';
+    pc.lineWidth = 2.5;
+    pc.lineJoin = 'round';
+    pc.stroke();
+  }
+  // ハムスターは、もともと開いている口の下半分を縮めて閉じる
+  function hamMouth(pic, open) {
+    const k = .3 + .7 * open;
+    pc.drawImage(pic, 204, 301, 66, 1, 204, 266, 66, 35);
+    pc.drawImage(pic, 204, 266, 66, 34, 204, 266, 66, 34 * k);
+  }
   // コインを光がすべる
   function shine(x, y, r, p) {
     if (p <= 0 || p >= 1) return;
@@ -101,15 +124,21 @@ const Chara = (() => {
       const b = now % s.blinkEvery;
       if (b < s.blinkTime) shut = Math.sin(Math.PI * b / s.blinkTime);
     }
+    const w = talking.get(cv);
+    const speak = move && w && now < w.end;
+    // 一定の速さだと機械のように見えるので、2つの波を重ねる
+    const open = speak ? Math.abs(Math.sin((now - w.start) / 95) * (.65 + .35 * Math.sin((now - w.start) / 260))) : 0;
     pc.clearRect(0, 0, W, H);
     pc.save();
     pc.translate(x0, TOP);
     pc.drawImage(pic, 0, 0);
     if (n === 1) {
       catEyes(joy ? 0 : shut, move ? Math.min(1, joy / 500) : 0);
+      if (speak) catMouth(open);
       if (move) shine(217, 435, 80, joy ? 1 - (joy % 700) / 700 : (now % 6000) / 1100);
     } else {
       hamEyes(joy && move ? 1 : shut);
+      if (speak) hamMouth(pic, open);
       if (move) shine(299, 350, 27, (now % 3800) / 700);
     }
     pc.restore();
@@ -159,5 +188,9 @@ const Chara = (() => {
       ], { duration: 900 + i * 60, easing: 'ease-out' }).onfinish = () => d.remove();
     }
   }
-  return { start, joy };
+  function talk(cv, ms) {
+    const now = performance.now();
+    talking.set(cv, { start: now, end: now + ms });
+  }
+  return { start, joy, talk };
 })();
